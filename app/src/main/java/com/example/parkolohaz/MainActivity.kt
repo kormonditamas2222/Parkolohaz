@@ -1,5 +1,7 @@
 package com.example.parkolohaz
 
+import android.content.Context.MODE_PRIVATE
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Button
 import android.widget.Toast
@@ -36,6 +38,7 @@ import com.example.parkolohaz.ui.theme.ParkolohazTheme
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.util.Date
+import kotlin.jvm.java
 import kotlin.math.ceil
 
 class MainActivity : ComponentActivity() {
@@ -53,6 +56,10 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun ParkolohazScreen() {
     val context = LocalContext.current
+    val prefs = context.getSharedPreferences("prefs", MODE_PRIVATE)
+    val savedFee by remember {
+        mutableStateOf(prefs.getInt("fee", 600))
+    }
     val db = remember {
         ParkolohazDatabaseHelper(context.applicationContext)
     }
@@ -82,7 +89,8 @@ fun ParkolohazScreen() {
         Button(
             enabled = plate.isNotBlank(),
             onClick = {
-                if (parkings.any { it.plate == plate }) {
+                val activeParkings = parkings.filter { it.departureTime == null }
+                if (activeParkings.any { it.plate == plate }) {
                     Toast.makeText(context, "Car already in parking garage", Toast.LENGTH_SHORT).show()
                 }
                 else {
@@ -140,9 +148,20 @@ fun ParkolohazScreen() {
                                 Button(
                                     onClick = {
                                         val departureTime = LocalDateTime.now().hour * 60 + LocalDateTime.now().minute
-                                        val fee = ceil((departureTime - parking.arrivalTime) / 60.0).toInt() * 600
+                                        val fee: Int = if (ceil((departureTime - parking.arrivalTime) / 60.0).toInt() * 600 == 0) {
+                                            600
+                                        } else {
+                                            ceil((departureTime - parking.arrivalTime) / 60.0).toInt() * 600
+                                        }
                                         db.updateParking(Parkolas(parking.id, parking.plate, parking.arrivalTime, departureTime, fee))
                                         parkings = db.getParkings()
+                                        val intent = Intent(context, LeaveActivity::class.java)
+                                        intent.putExtra("plate", parking.plate)
+                                        intent.putExtra("arrivalTime", "Arrival time: ${parking.arrivalTime / 60}:${parking.arrivalTime % 60}")
+                                        intent.putExtra("departureTime", "Departure time: ${departureTime / 60}:${departureTime % 60}")
+                                        intent.putExtra("fee", "Fee: $fee Ft")
+                                        intent.putExtra("timeSpent", "Time spent: ${departureTime - parking.arrivalTime} minutes")
+                                        context.startActivity(intent)
                                     }
                                 ) {
                                     Text("Leave")
@@ -179,6 +198,36 @@ fun ParkolohazScreen() {
                             }
                         }
                     }
+                }
+            }
+        }
+        else if (pageState == "settings") {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text("Parking fee")
+                Text("Current fee: $savedFee Ft/h")
+                OutlinedTextField(
+                    value = savedFee.toString(),
+                    onValueChange = {
+                        if (it.isNotBlank() || it.toIntOrNull() != null || it.toInt() > 0)  {
+                            prefs.edit().putInt("fee", it.toInt()).apply()
+                        }
+                        else {
+                            Toast.makeText(context, "Invalid fee", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    label = {Text("New fee (Ft/h)")},
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    singleLine = true
+                )
+                Button(
+                    onClick = {
+                        pageState = "active"
+                    }
+                ) {
+                    Text("Save")
                 }
             }
         }
