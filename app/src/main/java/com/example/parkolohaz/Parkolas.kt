@@ -4,6 +4,6 @@ data class Parkolas(
     val id: Int,
     val plate: String,
     val arrivalTime: Int,
-    val departureTime: Int,
-    val fee: Int
+    val departureTime: Int?,
+    val fee: Int?
 )
